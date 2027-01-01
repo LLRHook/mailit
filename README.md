@@ -179,10 +179,10 @@ the dashboard, and a Mailpit inbox, with all published ports bound to localhost.
 
 ### Prerequisites
 
-- Go 1.25+
+- Go 1.27.5 for the same toolchain as CI (the module minimum is 1.25)
 - PostgreSQL 16+
 - Redis 7+
-- Node.js 20+ (for the dashboard)
+- Node.js 24 LTS for the dashboard
 
 ### Local Development
 
@@ -429,8 +429,8 @@ Contributions are welcome! Here's how to get started:
 
 ### Development Setup
 
-- **Go 1.25** — backend
-- **Node.js 20** — frontend (Next.js dashboard)
+- **Go 1.27.5** — backend
+- **Node.js 24 LTS** — frontend (Next.js dashboard)
 - **Docker** — for PostgreSQL and Redis in development
 - **golangci-lint** — Go linting
 

@@ -21,7 +21,7 @@ function createMockRequest(pathname: string, token?: string) {
   }
 }
 
-describe('middleware', () => {
+describe('proxy', () => {
   afterEach(() => { vi.unstubAllEnvs() })
   beforeEach(() => {
     vi.resetModules()
@@ -31,33 +31,33 @@ describe('middleware', () => {
 
   it('passes through in development mode', async () => {
     vi.stubEnv('NODE_ENV', 'development')
-    const { middleware } = await import('../middleware')
+    const { proxy } = await import('../proxy')
     const req = createMockRequest('/dashboard')
-    middleware(req as never)
+    proxy(req as never)
     expect(nextResponse.next).toHaveBeenCalled()
   })
 
   it('allows public paths without token', async () => {
     vi.stubEnv('NODE_ENV', 'production')
-    const { middleware } = await import('../middleware')
+    const { proxy } = await import('../proxy')
     for (const path of ['/login', '/register', '/forgot-password']) {
       nextResponse.next.mockClear()
-      middleware(createMockRequest(path) as never)
+      proxy(createMockRequest(path) as never)
       expect(nextResponse.next).toHaveBeenCalled()
     }
   })
 
   it('redirects to /login when no token on protected route', async () => {
     vi.stubEnv('NODE_ENV', 'production')
-    const { middleware } = await import('../middleware')
-    middleware(createMockRequest('/dashboard') as never)
+    const { proxy } = await import('../proxy')
+    proxy(createMockRequest('/dashboard') as never)
     expect(nextResponse.redirect).toHaveBeenCalled()
   })
 
   it('passes through when token exists on protected route', async () => {
     vi.stubEnv('NODE_ENV', 'production')
-    const { middleware } = await import('../middleware')
-    middleware(createMockRequest('/dashboard', 'valid-token') as never)
+    const { proxy } = await import('../proxy')
+    proxy(createMockRequest('/dashboard', 'valid-token') as never)
     expect(nextResponse.next).toHaveBeenCalled()
   })
 })

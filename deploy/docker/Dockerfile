@@ -1,18 +1,23 @@
+# syntax=docker/dockerfile:1
 # Build stage
-FROM golang:1.25-alpine AS builder
+FROM golang:1.27.5-alpine3.25 AS builder
 
 RUN apk add --no-cache git ca-certificates
 
 WORKDIR /app
 
 COPY go.mod go.sum ./
-RUN go mod download
+ENV GOTOOLCHAIN=local
+RUN go mod download && go mod verify
 
-COPY . .
-RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w -X main.Version=${VERSION:-dev}" -o /mailit ./cmd/mailit
+COPY cmd/ ./cmd/
+COPY internal/ ./internal/
+ARG VERSION=dev
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 GOOS=linux go build -trimpath -mod=readonly -ldflags="-s -w -X main.Version=${VERSION}" -o /mailit ./cmd/mailit
 
 # Runtime stage
-FROM alpine:3.20
+FROM alpine:3.25
 
 RUN apk add --no-cache ca-certificates tzdata && \
     addgroup -S mailit && adduser -S mailit -G mailit && \
@@ -21,8 +26,8 @@ RUN apk add --no-cache ca-certificates tzdata && \
 WORKDIR /app
 
 COPY --from=builder /mailit /usr/local/bin/mailit
-COPY --from=builder /app/db/migrations /app/db/migrations
-COPY --from=builder /app/config/mailit.example.yaml /etc/mailit/mailit.yaml
+COPY db/migrations /app/db/migrations
+COPY config/mailit.example.yaml /etc/mailit/mailit.yaml
 
 USER mailit
 

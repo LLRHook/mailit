@@ -1,9 +1,10 @@
-FROM node:20-alpine AS deps
+# syntax=docker/dockerfile:1
+FROM node:24-alpine3.25 AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --production=false
+RUN --mount=type=cache,target=/root/.npm npm ci --include=dev --no-audit --no-fund
 
-FROM node:20-alpine AS builder
+FROM node:24-alpine3.25 AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
@@ -12,7 +13,7 @@ ARG NEXT_PUBLIC_API_URL
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 RUN npm run build
 
-FROM node:20-alpine AS runner
+FROM node:24-alpine3.25 AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
