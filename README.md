@@ -43,7 +43,7 @@ MailIt gives you a production-grade email platform that you own entirely:
 - **Suppression lists** — Auto-suppress hard bounces and spam complaints
 - **Idempotent sends** — Replay-safe API with 24-hour idempotency keys
 - **Rate limiting** — Per-endpoint rate limiting backed by Redis
-- **Dashboard** — Next.js 15 web UI with dark theme
+- **Dashboard** — Next.js 16 web UI with dark theme
 
 ## How It Works
 
@@ -179,10 +179,10 @@ the dashboard, and a Mailpit inbox, with all published ports bound to localhost.
 
 ### Prerequisites
 
-- Go 1.25+
+- Go 1.27.5 for the same toolchain as CI (the module minimum is 1.25)
 - PostgreSQL 16+
 - Redis 7+
-- Node.js 20+ (for the dashboard)
+- Node.js 24 LTS for the dashboard
 
 ### Local Development
 
@@ -313,6 +313,7 @@ curl -X POST http://localhost:8080/emails \
 mailit serve   [--config path]             Start API server, workers, and SMTP
 mailit migrate [--config path] --up/--down Run database migrations
 mailit setup   [--config path]             First-run setup (admin + DKIM)
+mailit reconcile-metrics --hour YYYY-MM-DDTHH:00Z [--apply] [--config path]
 mailit version                             Print version
 ```
 
@@ -327,6 +328,42 @@ npm run dev
 ```
 
 **Pages:** Overview, Emails, Domains, API Keys, Audiences, Templates, Broadcasts, Webhooks, Logs, Metrics, Settings.
+
+### Investigate a delivery spike
+
+Choose **Metrics → Table** in a 7-day or 30-day view. Filter by failures,
+bounces or complaints, then open **Hours** on a date. The detail starts on
+that metric. Switch measures without another request. A tie shows the first
+peak in UTC. Only recorded hours appear, so a missing hour is distinct from a
+recorded zero. The daily row remains visible when the two sums disagree.
+
+The dashboard uses `GET /metrics?day=YYYY-MM-DD` with the same team scope as
+`GET /metrics?period=7d`. Use one parameter at a time. The UTC interval includes
+midnight and ends just before the next midnight. Update the backend first.
+Migration 25 adds a partial index on the hourly rows. Allow for index build
+time and a write lock when applying it to a large installation.
+
+### Reconcile one completed UTC hour
+
+An operator can preview event volume for all teams and then explicitly apply
+a repair. Use the same database configuration as the server.
+
+```bash
+mailit reconcile-metrics --hour 2026-12-31T23:00Z
+mailit reconcile-metrics --hour 2026-12-31T23:00Z --apply
+```
+
+Preview counts matching log entries and teams. The repair raises each hourly
+counter to at least the corresponding event count. For teams with a bucket in
+that hour it also raises each daily counter to at least the sum of recorded
+hours. Both operations succeed or roll back together. Repeating the repair
+on unchanged data adds nothing. It preserves higher real-time counts and
+cannot deduplicate events or recover events absent from both sources. Repair
+each affected hour if several are missing.
+
+This command runs once and requires PostgreSQL only. It starts no mail server
+or queue. Jobs created with `NewMetricsAggregateTask` keep their original UTC
+hour on retry. No periodic job is installed by this command.
 
 ## DNS Setup
 
@@ -407,7 +444,7 @@ internal/
   webhook/               Webhook dispatcher
   worker/                Asynq task handlers
 db/migrations/           SQL migration files (18 pairs)
-web/                     Next.js 15 dashboard
+web/                     Next.js 16 dashboard
 deploy/                  Dockerfile, Helm chart, CI/CD
 config/                  Example configuration
 ```
@@ -429,8 +466,8 @@ Contributions are welcome! Here's how to get started:
 
 ### Development Setup
 
-- **Go 1.25** — backend
-- **Node.js 20** — frontend (Next.js dashboard)
+- **Go 1.27.5** — backend
+- **Node.js 24 LTS** — frontend (Next.js dashboard)
 - **Docker** — for PostgreSQL and Redis in development
 - **golangci-lint** — Go linting
 

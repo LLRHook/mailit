@@ -31,6 +31,7 @@ describe('CommandPalette', () => {
     await waitFor(() => {
       expect(screen.getByText('Emails')).toBeInTheDocument()
     })
+    expect(screen.getByText('Dashboard')).toBeInTheDocument()
     expect(screen.getByText('Broadcasts')).toBeInTheDocument()
     expect(screen.getByText('Templates')).toBeInTheDocument()
     expect(screen.getByText('Settings')).toBeInTheDocument()

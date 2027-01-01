@@ -593,6 +593,12 @@ func (m *MockLogRepository) List(ctx context.Context, teamID uuid.UUID, level st
 
 type MockMetricsRepository struct{ mock.Mock }
 
+func (m *MockMetricsRepository) Increment(ctx context.Context, delta model.EmailMetrics) error {
+	return m.Called(ctx, delta).Error(0)
+}
+func (m *MockMetricsRepository) ReconcileHour(ctx context.Context, at time.Time) error {
+	return m.Called(ctx, at).Error(0)
+}
 func (m *MockMetricsRepository) Upsert(ctx context.Context, metrics *model.EmailMetrics) error {
 	return m.Called(ctx, metrics).Error(0)
 }

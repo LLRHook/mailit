@@ -230,6 +230,8 @@ type TrackingLinkRepository interface {
 
 // MetricsRepository defines persistence operations for email metrics.
 type MetricsRepository interface {
+	Increment(ctx context.Context, delta model.EmailMetrics) error
+	ReconcileHour(ctx context.Context, at time.Time) error
 	Upsert(ctx context.Context, m *model.EmailMetrics) error
 	ListByTeam(ctx context.Context, teamID uuid.UUID, periodType string, from, to time.Time) ([]model.EmailMetrics, error)
 	AggregateTotals(ctx context.Context, teamID uuid.UUID, periodType string, from, to time.Time) (*model.EmailMetrics, error)

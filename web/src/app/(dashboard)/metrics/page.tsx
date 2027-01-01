@@ -1,235 +1,92 @@
 "use client";
 
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import {
-  MailIcon,
-  SendIcon,
-  EyeIcon,
-  AlertTriangleIcon,
-  BarChart3Icon,
-} from "lucide-react";
-import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  XAxis,
-  YAxis,
-} from "recharts";
-import api from "@/lib/api";
+import { lazy, Suspense, useState } from "react";
+import { BarChart3Icon, RefreshCwIcon, TableIcon } from "lucide-react";
+import { periods, useMetrics, metricLabel, type Period } from "@/hooks/use-metrics";
+import { ErrorBoundary } from "@/components/shared/error-boundary";
+import { MetricsSummary, ReadError } from "@/components/shared/metrics-summary";
 import { PageHeader } from "@/components/shared/page-header";
-import { StatCard } from "@/components/shared/stat-card";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  ChartContainer,
-  ChartTooltip,
-  ChartTooltipContent,
-  type ChartConfig,
-} from "@/components/ui/chart";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { MetricsTable } from "./metrics-table";
 
-interface MetricsDataPoint {
-  date: string;
-  sent: number;
-  delivered: number;
-  bounced: number;
-  failed: number;
-  opened: number;
-  clicked: number;
-  complained: number;
+const MetricsCharts = lazy(() => import("./metrics-charts"));
+
+function LoadingDetails({ label }: { label: string }) {
+  return (
+    <div role="status" className="grid gap-4 xl:grid-cols-2">
+      <span className="sr-only">{label}</span>
+      <Skeleton className="h-96 rounded-xl" />
+      <Skeleton className="hidden h-96 rounded-xl xl:block" />
+    </div>
+  );
 }
-
-interface MetricsTotals {
-  sent: number;
-  delivered: number;
-  bounced: number;
-  failed: number;
-  opened: number;
-  clicked: number;
-  complained: number;
-  delivery_rate: number;
-  open_rate: number;
-  bounce_rate: number;
-}
-
-interface MetricsResponse {
-  period: string;
-  from: string;
-  to: string;
-  totals: MetricsTotals;
-  data: MetricsDataPoint[];
-}
-
-const sentChartConfig: ChartConfig = {
-  sent: {
-    label: "Emails Sent",
-    color: "var(--chart-1)",
-  },
-};
-
-const deliveryChartConfig: ChartConfig = {
-  delivered: {
-    label: "Delivered",
-    color: "var(--chart-1)",
-  },
-  bounced: {
-    label: "Bounced",
-    color: "var(--chart-4)",
-  },
-  failed: {
-    label: "Failed",
-    theme: { light: "#ef4444", dark: "#ef4444" },
-  },
-};
 
 export default function MetricsPage() {
-  const [period, setPeriod] = useState("7d");
-
-  const { data: metricsData, isLoading } = useQuery<MetricsResponse>({
-    queryKey: ["metrics", period],
-    queryFn: () =>
-      api.get(`/metrics?period=${period}`).then((res) => res.data),
-  });
-
-  const totals = metricsData?.totals;
-  const chartData = metricsData?.data ?? [];
-  const hasData = chartData.length > 0;
-
-  const periodLabel =
-    period === "24h"
-      ? "Last 24 Hours"
-      : period === "30d"
-        ? "Last 30 Days"
-        : "Last 7 Days";
+  const [period, setPeriod] = useState<Period>("7d");
+  const [view, setView] = useState<"charts" | "table">("charts");
+  const metrics = useMetrics(period);
+  const { data, isPending, isFetching, isError } = metrics;
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Metrics"
-        description="Monitor your email performance"
-      >
-        <Select value={period} onValueChange={setPeriod}>
-          <SelectTrigger className="w-[160px]">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="24h">Last 24 Hours</SelectItem>
-            <SelectItem value="7d">Last 7 Days</SelectItem>
-            <SelectItem value="30d">Last 30 Days</SelectItem>
-          </SelectContent>
-        </Select>
+    <div className="mx-auto max-w-7xl space-y-6">
+      <PageHeader title="Metrics" description="Monitor your email performance">
+        <Button variant="outline" size="icon" aria-label="Refresh metrics" disabled={isFetching}
+          onClick={() => metrics.refetch()}>
+          <RefreshCwIcon className={isFetching ? "motion-safe:animate-spin" : ""} />
+        </Button>
       </PageHeader>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          title="Emails Sent"
-          value={isLoading ? "..." : (totals?.sent ?? 0)}
-          icon={MailIcon}
-        />
-        <StatCard
-          title="Delivery Rate"
-          value={
-            isLoading ? "..." : `${(totals?.delivery_rate ?? 0).toFixed(1)}%`
-          }
-          icon={SendIcon}
-        />
-        <StatCard
-          title="Open Rate"
-          value={
-            isLoading ? "..." : `${(totals?.open_rate ?? 0).toFixed(1)}%`
-          }
-          icon={EyeIcon}
-        />
-        <StatCard
-          title="Bounce Rate"
-          value={
-            isLoading ? "..." : `${(totals?.bounce_rate ?? 0).toFixed(1)}%`
-          }
-          icon={AlertTriangleIcon}
-        />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div role="group" aria-label="Time period" className="flex rounded-lg border p-1">
+          {(Object.keys(periods) as Period[]).map((key) => (
+            <Button key={key} size="sm" variant={period === key ? "secondary" : "ghost"}
+              aria-pressed={period === key} aria-label={periods[key]} onClick={() => setPeriod(key)}>
+              {key}
+            </Button>
+          ))}
+        </div>
+        <div role="group" aria-label="Display" className="flex rounded-lg border p-1">
+          <Button size="sm" variant={view === "charts" ? "secondary" : "ghost"}
+            aria-pressed={view === "charts"} onClick={() => setView("charts")}>
+            <BarChart3Icon /> Charts
+          </Button>
+          <Button size="sm" variant={view === "table" ? "secondary" : "ghost"}
+            aria-pressed={view === "table"} onClick={() => setView("table")}>
+            <TableIcon /> Table
+          </Button>
+        </div>
       </div>
 
-      {hasData ? (
-        <>
-          <Card>
-            <CardHeader>
-              <CardTitle>Emails Sent ({periodLabel})</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ChartContainer
-                config={sentChartConfig}
-                className="h-[300px] w-full"
-              >
-                <AreaChart data={chartData}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                  <XAxis dataKey="date" tickLine={false} axisLine={false} />
-                  <YAxis tickLine={false} axisLine={false} />
-                  <ChartTooltip content={<ChartTooltipContent />} />
-                  <Area
-                    type="monotone"
-                    dataKey="sent"
-                    stroke="var(--color-sent)"
-                    fill="var(--color-sent)"
-                    fillOpacity={0.15}
-                    strokeWidth={2}
-                  />
-                </AreaChart>
-              </ChartContainer>
-            </CardContent>
-          </Card>
+      {isError && <ReadError label="metrics" retry={() => metrics.refetch()} stale={!!data} />}
+      <MetricsSummary totals={data?.totals} loading={isPending} />
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Delivery Breakdown ({periodLabel})</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ChartContainer
-                config={deliveryChartConfig}
-                className="h-[300px] w-full"
-              >
-                <BarChart data={chartData}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                  <XAxis dataKey="date" tickLine={false} axisLine={false} />
-                  <YAxis tickLine={false} axisLine={false} />
-                  <ChartTooltip content={<ChartTooltipContent />} />
-                  <Bar
-                    dataKey="delivered"
-                    fill="var(--color-delivered)"
-                    radius={[4, 4, 0, 0]}
-                  />
-                  <Bar
-                    dataKey="bounced"
-                    fill="var(--color-bounced)"
-                    radius={[4, 4, 0, 0]}
-                  />
-                  <Bar
-                    dataKey="failed"
-                    fill="var(--color-failed)"
-                    radius={[4, 4, 0, 0]}
-                  />
-                </BarChart>
-              </ChartContainer>
-            </CardContent>
-          </Card>
-        </>
-      ) : (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center py-16">
-            <BarChart3Icon className="h-12 w-12 text-muted-foreground/50 mb-4" />
-            <h3 className="text-lg font-semibold">No metrics yet</h3>
-            <p className="text-sm text-muted-foreground mt-1">
-              Metrics will appear here once you start sending emails.
-            </p>
-          </CardContent>
-        </Card>
+      {isPending && <LoadingDetails label={`Loading metrics for ${periods[period]}`} />}
+      {data && (
+        <section aria-label={periods[period]} aria-busy={isFetching} className="space-y-3">
+          <h2 className="font-semibold">{periods[period]}</h2>
+          {data.data.length === 0 ? (
+            <Card className="items-center gap-2 px-4 py-16 text-center">
+              <BarChart3Icon className="mb-2 size-9 text-muted-foreground" />
+              <h3 className="text-lg font-semibold">No metrics yet</h3>
+              <p className="text-sm text-muted-foreground">No activity in this period. Try a different time range.</p>
+            </Card>
+          ) : view === "table" ? (
+            <MetricsTable data={data.data} period={period} />
+          ) : (
+            <ErrorBoundary fallback={() => <p role="alert">Charts couldn’t load. Switch to Table to see the figures.</p>}>
+              <Suspense fallback={<LoadingDetails label="Loading charts" />}>
+                <MetricsCharts
+                  data={period === "24h"
+                    ? data.data.map((point) => ({ ...point, date: metricLabel(point, period) }))
+                    : data.data}
+                  totals={data.totals}
+                />
+              </Suspense>
+            </ErrorBoundary>
+          )}
+        </section>
       )}
     </div>
   );

@@ -65,6 +65,20 @@ func main() {
 		down := migrateCmd.Bool("down", false, "roll back last migration")
 		_ = migrateCmd.Parse(os.Args[2:])
 		runMigrate(configPath, *up, *down)
+	case "reconcile-metrics":
+		metricsCmd := flag.NewFlagSet("reconcile-metrics", flag.ExitOnError)
+		metricsCmd.StringVar(&configPath, "config", "config/mailit.yaml", "config file path")
+		hour := metricsCmd.String("hour", "", "completed UTC hour in YYYY-MM-DDTHH:00Z format")
+		apply := metricsCmd.Bool("apply", false, "repair hourly and daily metrics across all teams")
+		_ = metricsCmd.Parse(os.Args[2:])
+		if metricsCmd.NArg() != 0 {
+			metricsCmd.Usage()
+			os.Exit(1)
+		}
+		if err := runReconcile(configPath, *hour, *apply); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
 	case "setup":
 		setupCmd := flag.NewFlagSet("setup", flag.ExitOnError)
 		setupCmd.StringVar(&configPath, "config", "config/mailit.yaml", "config file path")
@@ -85,6 +99,7 @@ func printUsage() {
 	fmt.Println("  mailit serve   [--config path]             Start API server, workers, and SMTP")
 	fmt.Println("  mailit migrate [--config path] --up/--down Run database migrations")
 	fmt.Println("  mailit setup   [--config path]             First-run setup (admin + DKIM)")
+	fmt.Println("  mailit reconcile-metrics --hour YYYY-MM-DDTHH:00Z [--apply] [--config path]")
 	fmt.Println("  mailit version                             Print version")
 }
 
@@ -361,7 +376,7 @@ func runServe(configPath string) {
 		Inbound:          worker.NewInboundHandler(inboundEmailRepo, webhookDispatchFn, logger),
 		Cleanup:          worker.NewCleanupHandler(webhookEventRepo, logRepo, logger),
 		WebhookDeliver:   worker.NewWebhookDeliverHandler(dispatcher, logger),
-		MetricsAggregate: worker.NewMetricsAggregateHandler(pool, metricsRepo, logger),
+		MetricsAggregate: worker.NewMetricsAggregateHandler(metricsRepo),
 		ContactImport:    worker.NewContactImportHandler(importJobRepo, contactRepo, logger),
 	}
 	mux := worker.NewMux(workerHandlers)

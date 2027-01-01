@@ -1,3 +1,4 @@
+/// <reference types="vitest/globals" />
 import '@testing-library/jest-dom'
 import { createElement } from 'react'
 import { vi } from 'vitest'
