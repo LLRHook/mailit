@@ -3,6 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import { AppSidebar } from '../app-sidebar'
 
 const mockPush = vi.fn()
+const setOpenMobile = vi.fn()
 const mockSetTheme = vi.fn()
 let mockTheme = 'dark'
 
@@ -18,6 +19,7 @@ vi.mock('next-themes', () => ({
 // Sidebar components need a context provider in production, but for unit tests
 // we can mock them to render children directly
 vi.mock('@/components/ui/sidebar', () => ({
+  useSidebar: () => ({ setOpenMobile }),
   Sidebar: ({ children, ...props }: React.PropsWithChildren<Record<string, unknown>>) => <div data-testid="sidebar" {...props}>{children}</div>,
   SidebarContent: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
   SidebarGroup: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
@@ -37,6 +39,7 @@ describe('AppSidebar', () => {
 
   it('renders nav items', () => {
     render(<AppSidebar />)
+    expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/dashboard')
     expect(screen.getByText('Emails')).toBeInTheDocument()
     expect(screen.getByText('Settings')).toBeInTheDocument()
   })

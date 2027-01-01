@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 const nextResponse = {
   next: vi.fn().mockReturnValue({ type: 'next' }),
@@ -22,6 +22,7 @@ function createMockRequest(pathname: string, token?: string) {
 }
 
 describe('middleware', () => {
+  afterEach(() => { vi.unstubAllEnvs() })
   beforeEach(() => {
     vi.resetModules()
     nextResponse.next.mockClear()
@@ -29,42 +30,34 @@ describe('middleware', () => {
   })
 
   it('passes through in development mode', async () => {
-    const originalEnv = process.env.NODE_ENV
-    process.env.NODE_ENV = 'development'
+    vi.stubEnv('NODE_ENV', 'development')
     const { middleware } = await import('../middleware')
     const req = createMockRequest('/dashboard')
     middleware(req as never)
     expect(nextResponse.next).toHaveBeenCalled()
-    process.env.NODE_ENV = originalEnv
   })
 
   it('allows public paths without token', async () => {
-    const originalEnv = process.env.NODE_ENV
-    process.env.NODE_ENV = 'production'
+    vi.stubEnv('NODE_ENV', 'production')
     const { middleware } = await import('../middleware')
     for (const path of ['/login', '/register', '/forgot-password']) {
       nextResponse.next.mockClear()
       middleware(createMockRequest(path) as never)
       expect(nextResponse.next).toHaveBeenCalled()
     }
-    process.env.NODE_ENV = originalEnv
   })
 
   it('redirects to /login when no token on protected route', async () => {
-    const originalEnv = process.env.NODE_ENV
-    process.env.NODE_ENV = 'production'
+    vi.stubEnv('NODE_ENV', 'production')
     const { middleware } = await import('../middleware')
     middleware(createMockRequest('/dashboard') as never)
     expect(nextResponse.redirect).toHaveBeenCalled()
-    process.env.NODE_ENV = originalEnv
   })
 
   it('passes through when token exists on protected route', async () => {
-    const originalEnv = process.env.NODE_ENV
-    process.env.NODE_ENV = 'production'
+    vi.stubEnv('NODE_ENV', 'production')
     const { middleware } = await import('../middleware')
     middleware(createMockRequest('/dashboard', 'valid-token') as never)
     expect(nextResponse.next).toHaveBeenCalled()
-    process.env.NODE_ENV = originalEnv
   })
 })

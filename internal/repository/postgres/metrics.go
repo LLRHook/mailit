@@ -43,24 +43,33 @@ func (r *metricsRepository) Upsert(ctx context.Context, m *model.EmailMetrics) e
 }
 
 func (r *metricsRepository) ListByTeam(ctx context.Context, teamID uuid.UUID, periodType string, from, to time.Time) ([]model.EmailMetrics, error) {
-	query := fmt.Sprintf(`
-		SELECT %s FROM email_metrics
+	const query = `
+		SELECT ` + metricsColumns + ` FROM email_metrics
 		WHERE team_id = $1 AND period_type = $2 AND period_start >= $3 AND period_start < $4
-		ORDER BY period_start ASC`, metricsColumns)
+		ORDER BY period_start ASC`
 
 	rows, err := r.pool.Query(ctx, query, teamID, periodType, from, to)
 	if err != nil {
 		return nil, fmt.Errorf("list metrics: %w", err)
 	}
-	defer rows.Close()
+	return collectMetrics(rows)
+}
 
+func collectMetrics(rows pgx.Rows) ([]model.EmailMetrics, error) {
+	// CollectRows closes the cursor and stores a value copy for each bucket.
+	// Build the scan destinations once, only if the result has rows.
+	var m *model.EmailMetrics
+	var dest []any
 	metrics, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (model.EmailMetrics, error) {
-		var m model.EmailMetrics
-		err := row.Scan(
-			&m.ID, &m.TeamID, &m.PeriodStart, &m.PeriodType,
-			&m.Sent, &m.Delivered, &m.Bounced, &m.Failed, &m.Opened, &m.Clicked, &m.Complained,
-		)
-		return m, err
+		if m == nil {
+			m = &model.EmailMetrics{}
+			dest = []any{
+				&m.ID, &m.TeamID, &m.PeriodStart, &m.PeriodType,
+				&m.Sent, &m.Delivered, &m.Bounced, &m.Failed, &m.Opened, &m.Clicked, &m.Complained,
+			}
+		}
+		err := row.Scan(dest...)
+		return *m, err
 	})
 	if err != nil {
 		return nil, fmt.Errorf("collect metrics: %w", err)

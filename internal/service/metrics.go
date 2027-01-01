@@ -56,14 +56,19 @@ func (s *metricsService) Get(ctx context.Context, teamID uuid.UUID, period strin
 		return nil, fmt.Errorf("listing metrics: %w", err)
 	}
 
-	totals, err := s.metricsRepo.AggregateTotals(ctx, teamID, periodType, from, now)
-	if err != nil {
-		return nil, fmt.Errorf("aggregating metrics: %w", err)
+	resp := &dto.MetricsResponse{
+		Period: period,
+		From:   from,
+		To:     now,
+		Data:   make([]dto.MetricsDataPoint, len(timeSeries)),
 	}
 
-	data := make([]dto.MetricsDataPoint, len(timeSeries))
-	for i, m := range timeSeries {
-		data[i] = dto.MetricsDataPoint{
+	// ListByTeam returns the full window. Sum those same buckets so a concurrent
+	// update can't leave the dashboard totals out of sync with the chart.
+	totals := &resp.Totals
+	for i := range timeSeries {
+		m := &timeSeries[i]
+		resp.Data[i] = dto.MetricsDataPoint{
 			Date:       m.PeriodStart.Format(dateFormat),
 			Sent:       m.Sent,
 			Delivered:  m.Delivered,
@@ -73,28 +78,19 @@ func (s *metricsService) Get(ctx context.Context, teamID uuid.UUID, period strin
 			Clicked:    m.Clicked,
 			Complained: m.Complained,
 		}
-	}
-
-	resp := &dto.MetricsResponse{
-		Period: period,
-		From:   from,
-		To:     now,
-		Totals: dto.MetricsTotals{
-			Sent:       totals.Sent,
-			Delivered:  totals.Delivered,
-			Bounced:    totals.Bounced,
-			Failed:     totals.Failed,
-			Opened:     totals.Opened,
-			Clicked:    totals.Clicked,
-			Complained: totals.Complained,
-		},
-		Data: data,
+		totals.Sent += int64(m.Sent)
+		totals.Delivered += int64(m.Delivered)
+		totals.Bounced += int64(m.Bounced)
+		totals.Failed += int64(m.Failed)
+		totals.Opened += int64(m.Opened)
+		totals.Clicked += int64(m.Clicked)
+		totals.Complained += int64(m.Complained)
 	}
 
 	if totals.Sent > 0 {
-		resp.Totals.DeliveryRate = float64(totals.Delivered) / float64(totals.Sent) * 100
-		resp.Totals.OpenRate = float64(totals.Opened) / float64(totals.Sent) * 100
-		resp.Totals.BounceRate = float64(totals.Bounced) / float64(totals.Sent) * 100
+		totals.DeliveryRate = float64(totals.Delivered) / float64(totals.Sent) * 100
+		totals.OpenRate = float64(totals.Opened) / float64(totals.Sent) * 100
+		totals.BounceRate = float64(totals.Bounced) / float64(totals.Sent) * 100
 	}
 
 	return resp, nil

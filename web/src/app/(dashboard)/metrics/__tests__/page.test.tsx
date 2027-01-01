@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
+import api from '@/lib/api'
 import { renderWithProviders } from '@/test/test-utils'
 import MetricsPage from '../page'
 
@@ -21,7 +22,8 @@ vi.mock('recharts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('recharts')>()
   return {
     ...actual,
-    Area: () => null,
+    Area: ({ dataKey }: { dataKey: string }) => <div data-testid="trend">{dataKey}</div>,
+    Tooltip: () => null,
     AreaChart: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
     Bar: () => null,
     BarChart: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
@@ -33,6 +35,21 @@ vi.mock('recharts', async (importOriginal) => {
 })
 
 describe('MetricsPage', () => {
+  it('switches to complaint counts locally once charts load', async () => {
+    const counts = { sent: 12, delivered: 10, bounced: 1, failed: 1, opened: 6, clicked: 4, complained: 3 }
+    vi.mocked(api.get).mockClear().mockResolvedValueOnce({
+      data: { totals: { ...counts, delivery_rate: 83.3, open_rate: 50, bounce_rate: 8.3 },
+        data: [{ date: 'Jan 1', ...counts }] },
+    })
+    renderWithProviders(<MetricsPage />)
+    const select = await screen.findByRole('combobox', { name: 'Trend metric' }, { timeout: 5000 })
+    expect(screen.getByTestId('trend')).toHaveTextContent('sent')
+    fireEvent.change(select, { target: { value: 'complained' } })
+    expect(screen.getByTestId('trend')).toHaveTextContent('complained')
+    expect(screen.getByText('3')).toBeInTheDocument()
+    expect(api.get).toHaveBeenCalledTimes(1)
+  })
+
   it('renders the page header', () => {
     renderWithProviders(<MetricsPage />)
     expect(screen.getByText('Metrics')).toBeInTheDocument()

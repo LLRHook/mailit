@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Mail,
+  LayoutDashboard,
   Radio,
   FileText,
   Users,
@@ -24,6 +25,7 @@ import {
 } from "@/components/ui/command";
 
 const pages = [
+  { title: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { title: "Emails", href: "/emails", icon: Mail },
   { title: "Broadcasts", href: "/broadcasts", icon: Radio },
   { title: "Templates", href: "/templates", icon: FileText },

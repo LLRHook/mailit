@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { ErrorBoundary } from '../error-boundary'
 
-function ThrowingChild({ error }: { error: Error }) {
+function ThrowingChild({ error }: { error: Error }): never {
   throw error
 }
 

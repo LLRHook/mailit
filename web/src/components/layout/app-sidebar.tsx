@@ -12,9 +12,11 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarFooter,
+  useSidebar,
 } from "@/components/ui/sidebar";
 import {
   Mail,
+  LayoutDashboard,
   Radio,
   FileText,
   Users,
@@ -32,6 +34,7 @@ import {
 import { Button } from "@/components/ui/button";
 
 const navItems = [
+  { title: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { title: "Emails", href: "/emails", icon: Mail },
   { title: "Broadcasts", href: "/broadcasts", icon: Radio },
   { title: "Templates", href: "/templates", icon: FileText },
@@ -46,6 +49,7 @@ const navItems = [
 
 export function AppSidebar() {
   const pathname = usePathname();
+  const { setOpenMobile } = useSidebar();
   const router = useRouter();
   const { theme, setTheme } = useTheme();
 
@@ -58,7 +62,7 @@ export function AppSidebar() {
   return (
     <Sidebar className="border-r border-border">
       <SidebarHeader className="p-4">
-        <Link href="/emails" className="flex items-center gap-2">
+        <Link href="/emails" onClick={() => setOpenMobile(false)} className="flex items-center gap-2">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary">
             <Send className="h-4 w-4 text-primary-foreground" />
           </div>
@@ -72,7 +76,7 @@ export function AppSidebar() {
               {navItems.map((item) => (
                 <SidebarMenuItem key={item.href}>
                   <SidebarMenuButton asChild isActive={pathname.startsWith(item.href)}>
-                    <Link href={item.href}>
+                    <Link href={item.href} onClick={() => setOpenMobile(false)}>
                       <item.icon className="h-4 w-4" />
                       <span>{item.title}</span>
                     </Link>
