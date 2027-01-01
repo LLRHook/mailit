@@ -75,8 +75,8 @@ func TestMetricsGetSingleRead(t *testing.T) {
 			require.Equal(t, got.From, repo.from)
 			require.Equal(t, got.To, repo.to)
 			require.Equal(t, []dto.MetricsDataPoint{
-				{Date: tc.first, Sent: 12, Delivered: 10, Bounced: 2, Opened: 7, Clicked: 3},
-				{Date: tc.last, Sent: 8, Delivered: 5, Bounced: 1, Failed: 2, Opened: 3, Clicked: 1, Complained: 1},
+				{PeriodStart: start, Date: tc.first, Sent: 12, Delivered: 10, Bounced: 2, Opened: 7, Clicked: 3},
+				{PeriodStart: start.Add(2 * tc.step), Date: tc.last, Sent: 8, Delivered: 5, Bounced: 1, Failed: 2, Opened: 3, Clicked: 1, Complained: 1},
 			}, got.Data)
 			require.Equal(t, dto.MetricsTotals{
 				Sent: 20, Delivered: 15, Bounced: 3, Failed: 2, Opened: 10, Clicked: 4, Complained: 1,
@@ -158,4 +158,22 @@ func BenchmarkMetricsGet(b *testing.B) {
 			b.ReportMetric(float64(repo.lists+repo.aggregates)/float64(b.N), "reads/op")
 		})
 	}
+}
+
+func TestHourlyMetricsKeepDistinctUTCStarts(t *testing.T) {
+	// The partial first and last hours in a rolling window can share a label.
+	start := time.Date(2026, 12, 31, 23, 0, 0, 0, time.UTC)
+	local := time.FixedZone("fixture", 2*60*60)
+	repo := &metricsReader{series: []model.EmailMetrics{
+		{PeriodStart: start.In(local), Failed: 1},
+		{PeriodStart: start.Add(24 * time.Hour).In(local), Bounced: 2},
+	}}
+	got, err := NewMetricsService(repo).Get(t.Context(), uuid.UUID{1}, "24h")
+	require.NoError(t, err)
+	require.Len(t, got.Data, 2)
+	require.Equal(t, "23:00", got.Data[0].Date)
+	require.Equal(t, got.Data[0].Date, got.Data[1].Date)
+	require.Equal(t, start, got.Data[0].PeriodStart)
+	require.Equal(t, start.Add(24*time.Hour), got.Data[1].PeriodStart)
+	require.Equal(t, 1, repo.lists)
 }

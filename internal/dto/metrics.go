@@ -4,14 +4,15 @@ import "time"
 
 // MetricsDataPoint represents a single point in the time-series.
 type MetricsDataPoint struct {
-	Date       string `json:"date"`
-	Sent       int    `json:"sent"`
-	Delivered  int    `json:"delivered"`
-	Bounced    int    `json:"bounced"`
-	Failed     int    `json:"failed"`
-	Opened     int    `json:"opened"`
-	Clicked    int    `json:"clicked"`
-	Complained int    `json:"complained"`
+	PeriodStart time.Time `json:"period_start"`
+	Date        string    `json:"date"`
+	Sent        int       `json:"sent"`
+	Delivered   int       `json:"delivered"`
+	Bounced     int       `json:"bounced"`
+	Failed      int       `json:"failed"`
+	Opened      int       `json:"opened"`
+	Clicked     int       `json:"clicked"`
+	Complained  int       `json:"complained"`
 }
 
 // MetricsTotals uses 64-bit sums because multiple PostgreSQL INT buckets can

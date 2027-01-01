@@ -2,46 +2,16 @@
 
 import { lazy, Suspense, useState } from "react";
 import { BarChart3Icon, RefreshCwIcon, TableIcon } from "lucide-react";
-import { periods, useMetrics, type MetricsPoint, type Period } from "@/hooks/use-metrics";
+import { periods, useMetrics, metricLabel, type Period } from "@/hooks/use-metrics";
 import { ErrorBoundary } from "@/components/shared/error-boundary";
 import { MetricsSummary, ReadError } from "@/components/shared/metrics-summary";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { MetricsTable } from "./metrics-table";
 
 const MetricsCharts = lazy(() => import("./metrics-charts"));
-
-const columns = [
-  ["sent", "Sent"], ["delivered", "Delivered"], ["bounced", "Bounced"],
-  ["failed", "Failed"], ["opened", "Opens"], ["clicked", "Clicks"],
-  ["complained", "Complaints"],
-] as const;
-
-function MetricsTable({ data, period }: { data: MetricsPoint[]; period: Period }) {
-  return (
-    <div className="overflow-x-auto rounded-xl border" tabIndex={0} role="region" aria-label="Metrics table">
-      <table className="w-full whitespace-nowrap text-right text-sm tabular-nums">
-        <caption className="sr-only">Email activity for {periods[period]}</caption>
-        <thead className="bg-muted text-muted-foreground">
-          <tr>
-            <th scope="col" className="sticky left-0 bg-muted p-3 text-left">{period === "24h" ? "Hour" : "Date"}</th>
-            {columns.map(([key, label]) => <th key={key} scope="col" className="p-3">{label}</th>)}
-          </tr>
-        </thead>
-        <tbody>
-          {data.map((point, index) => (
-            // The first and last hourly buckets can have the same clock label.
-            <tr key={index} className="border-t hover:bg-muted/50">
-              <th scope="row" className="sticky left-0 bg-card p-3 text-left font-medium">{point.date}</th>
-              {columns.map(([key]) => <td key={key} className="p-3">{point[key].toLocaleString()}</td>)}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
 
 function LoadingDetails({ label }: { label: string }) {
   return (
@@ -107,7 +77,12 @@ export default function MetricsPage() {
           ) : (
             <ErrorBoundary fallback={() => <p role="alert">Charts couldn’t load. Switch to Table to see the figures.</p>}>
               <Suspense fallback={<LoadingDetails label="Loading charts" />}>
-                <MetricsCharts data={data.data} totals={data.totals} />
+                <MetricsCharts
+                  data={period === "24h"
+                    ? data.data.map((point) => ({ ...point, date: metricLabel(point, period) }))
+                    : data.data}
+                  totals={data.totals}
+                />
               </Suspense>
             </ErrorBoundary>
           )}

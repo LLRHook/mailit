@@ -69,14 +69,15 @@ func (s *metricsService) Get(ctx context.Context, teamID uuid.UUID, period strin
 	for i := range timeSeries {
 		m := &timeSeries[i]
 		resp.Data[i] = dto.MetricsDataPoint{
-			Date:       m.PeriodStart.Format(dateFormat),
-			Sent:       m.Sent,
-			Delivered:  m.Delivered,
-			Bounced:    m.Bounced,
-			Failed:     m.Failed,
-			Opened:     m.Opened,
-			Clicked:    m.Clicked,
-			Complained: m.Complained,
+			PeriodStart: m.PeriodStart.UTC(),
+			Date:        m.PeriodStart.UTC().Format(dateFormat),
+			Sent:        m.Sent,
+			Delivered:   m.Delivered,
+			Bounced:     m.Bounced,
+			Failed:      m.Failed,
+			Opened:      m.Opened,
+			Clicked:     m.Clicked,
+			Complained:  m.Complained,
 		}
 		totals.Sent += int64(m.Sent)
 		totals.Delivered += int64(m.Delivered)

@@ -21,6 +21,16 @@ export interface MetricCounts {
 
 export interface MetricsPoint extends MetricCounts {
   date: string;
+  period_start?: string;
+}
+
+// A rolling 24-hour view can include two buckets with the same clock label.
+// Older servers only return the formatted label.
+export function metricLabel(point: MetricsPoint, period: Period) {
+  if (period !== "24h" || !point.period_start) return point.date;
+  const start = new Date(point.period_start);
+  if (Number.isNaN(start.getTime())) return point.date;
+  return start.toISOString().slice(5, 16).replace("T", " ");
 }
 
 export interface MetricsTotals extends MetricCounts {
