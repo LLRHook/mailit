@@ -14,6 +14,7 @@ import (
 
 // MetricsService defines operations for querying email metrics.
 type MetricsService interface {
+	Day(ctx context.Context, teamID uuid.UUID, day time.Time) (*dto.MetricsResponse, error)
 	Get(ctx context.Context, teamID uuid.UUID, period string) (*dto.MetricsResponse, error)
 	IncrementCounter(ctx context.Context, teamID uuid.UUID, eventType string) error
 }
@@ -51,7 +52,17 @@ func (s *metricsService) Get(ctx context.Context, teamID uuid.UUID, period strin
 		dateFormat = "Jan 2"
 	}
 
-	timeSeries, err := s.metricsRepo.ListByTeam(ctx, teamID, periodType, from, now)
+	return s.window(ctx, teamID, period, periodType, dateFormat, from, now)
+}
+
+// Day reads a calendar date, including midnight and excluding the next midnight.
+func (s *metricsService) Day(ctx context.Context, teamID uuid.UUID, day time.Time) (*dto.MetricsResponse, error) {
+	from := day.UTC().Truncate(24 * time.Hour)
+	return s.window(ctx, teamID, "day", model.PeriodTypeHourly, "15:04", from, from.Add(24*time.Hour))
+}
+
+func (s *metricsService) window(ctx context.Context, teamID uuid.UUID, period, periodType, dateFormat string, from, to time.Time) (*dto.MetricsResponse, error) {
+	timeSeries, err := s.metricsRepo.ListByTeam(ctx, teamID, periodType, from, to)
 	if err != nil {
 		return nil, fmt.Errorf("listing metrics: %w", err)
 	}
@@ -59,7 +70,7 @@ func (s *metricsService) Get(ctx context.Context, teamID uuid.UUID, period strin
 	resp := &dto.MetricsResponse{
 		Period: period,
 		From:   from,
-		To:     now,
+		To:     to,
 		Data:   make([]dto.MetricsDataPoint, len(timeSeries)),
 	}
 
@@ -98,45 +109,28 @@ func (s *metricsService) Get(ctx context.Context, teamID uuid.UUID, period strin
 }
 
 func (s *metricsService) IncrementCounter(ctx context.Context, teamID uuid.UUID, eventType string) error {
-	now := time.Now().UTC()
-
-	// Increment both hourly and daily buckets.
-	for _, pt := range []struct {
-		periodType string
-		start      time.Time
-	}{
-		{model.PeriodTypeHourly, now.Truncate(time.Hour)},
-		{model.PeriodTypeDaily, now.Truncate(24 * time.Hour)},
-	} {
-		m := &model.EmailMetrics{
-			TeamID:      teamID,
-			PeriodStart: pt.start,
-			PeriodType:  pt.periodType,
-		}
-
-		switch eventType {
-		case model.EventSent:
-			m.Sent = 1
-		case model.EventDelivered:
-			m.Delivered = 1
-		case model.EventBounced:
-			m.Bounced = 1
-		case model.EventFailed:
-			m.Failed = 1
-		case model.EventOpened:
-			m.Opened = 1
-		case model.EventClicked:
-			m.Clicked = 1
-		case model.EventComplained:
-			m.Complained = 1
-		default:
-			return nil // Unknown event type, skip
-		}
-
-		if err := s.metricsRepo.Upsert(ctx, m); err != nil {
-			return fmt.Errorf("upserting metrics for %s/%s: %w", pt.periodType, eventType, err)
-		}
+	delta := model.EmailMetrics{TeamID: teamID, PeriodStart: time.Now().UTC()}
+	switch eventType {
+	case model.EventSent:
+		delta.Sent = 1
+	case model.EventDelivered:
+		delta.Delivered = 1
+	case model.EventBounced:
+		delta.Bounced = 1
+	case model.EventFailed:
+		delta.Failed = 1
+	case model.EventOpened:
+		delta.Opened = 1
+	case model.EventClicked:
+		delta.Clicked = 1
+	case model.EventComplained:
+		delta.Complained = 1
+	default:
+		return nil
 	}
 
+	if err := s.metricsRepo.Increment(ctx, delta); err != nil {
+		return fmt.Errorf("incrementing metrics for %s: %w", eventType, err)
+	}
 	return nil
 }

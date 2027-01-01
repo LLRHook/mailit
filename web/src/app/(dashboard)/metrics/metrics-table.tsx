@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { metricLabel, periods, type MetricsPoint, type Period } from "@/hooks/use-metrics";
+import { MetricHours } from "./metric-hours";
+import { metricDay, metricLabel, periods, type MetricsPoint, type Period } from "@/hooks/use-metrics";
 import { Button } from "@/components/ui/button";
 
 const columns = [
@@ -54,21 +55,25 @@ export function MetricsTable({ data, period }: { data: MetricsPoint[]; period: P
               </tr>
             </thead>
             <tbody role="rowgroup" className="block lg:table-row-group">
-              {rows.map((point, index) => (
-                <tr key={point.period_start ?? index} role="row"
-                  className="grid grid-cols-2 border-t first:border-t-0 hover:bg-muted/50 sm:grid-cols-4 lg:table-row lg:first:border-t">
-                  <th scope="row" role="rowheader" className="bg-card p-3 text-left font-medium lg:sticky lg:left-0">
-                    <span aria-hidden="true" className="block text-xs text-muted-foreground lg:hidden">{timeLabel}</span>
-                    <span data-value>{metricLabel(point, period)}</span>
-                  </th>
-                  {ordered.map(([key, label]) => (
-                    <td key={key} role="cell" className={key === filter ? "bg-primary/5 p-3 font-semibold" : "p-3"}>
-                      <span aria-hidden="true" className="block text-xs text-muted-foreground lg:hidden">{label}</span>
-                      <span data-value>{point[key].toLocaleString()}</span>
-                    </td>
-                  ))}
-                </tr>
-              ))}
+              {rows.map((point, index) => {
+                const day = period === "24h" ? undefined : metricDay(point);
+                return (
+                  <tr key={point.period_start ?? index} role="row"
+                    className="grid grid-cols-2 border-t first:border-t-0 hover:bg-muted/50 sm:grid-cols-4 lg:table-row lg:first:border-t">
+                    <th scope="row" role="rowheader" className="bg-card p-3 text-left font-medium lg:sticky lg:left-0">
+                      <span aria-hidden="true" className="block text-xs text-muted-foreground lg:hidden">{timeLabel}</span>
+                      <span data-value>{metricLabel(point, period)}</span>
+                      {day && <MetricHours day={day} daily={point} initial={filter === "all" ? "sent" : filter} />}
+                    </th>
+                    {ordered.map(([key, label]) => (
+                      <td key={key} role="cell" className={key === filter ? "bg-primary/5 p-3 font-semibold" : "p-3"}>
+                        <span aria-hidden="true" className="block text-xs text-muted-foreground lg:hidden">{label}</span>
+                        <span data-value>{point[key].toLocaleString()}</span>
+                      </td>
+                    ))}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

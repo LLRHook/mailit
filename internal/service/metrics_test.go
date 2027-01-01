@@ -14,6 +14,7 @@ import (
 )
 
 type metricsReader struct {
+	writes            []model.EmailMetrics
 	series            []model.EmailMetrics
 	err               error
 	lists, aggregates int
@@ -41,6 +42,15 @@ func (r *metricsReader) AggregateTotals(context.Context, uuid.UUID, string, time
 		total.Complained += m.Complained
 	}
 	return &total, nil
+}
+
+func (r *metricsReader) Increment(_ context.Context, delta model.EmailMetrics) error {
+	r.writes = append(r.writes, delta)
+	return r.err
+}
+
+func (*metricsReader) ReconcileHour(context.Context, time.Time) error {
+	panic("unexpected metrics reconciliation")
 }
 
 func (*metricsReader) Upsert(context.Context, *model.EmailMetrics) error {
@@ -176,4 +186,51 @@ func TestHourlyMetricsKeepDistinctUTCStarts(t *testing.T) {
 	require.Equal(t, start, got.Data[0].PeriodStart)
 	require.Equal(t, start.Add(24*time.Hour), got.Data[1].PeriodStart)
 	require.Equal(t, 1, repo.lists)
+}
+
+func TestMetricsIncrementUsesOneWrite(t *testing.T) {
+	for name, expected := range map[string]model.EmailMetrics{
+		model.EventSent: {Sent: 1}, model.EventDelivered: {Delivered: 1}, model.EventFailed: {Failed: 1},
+		model.EventClicked: {Clicked: 1}, model.EventOpened: {Opened: 1}, model.EventBounced: {Bounced: 1},
+		model.EventComplained: {Complained: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := &metricsReader{}
+			expected.TeamID = uuid.New()
+			before := time.Now().UTC()
+			require.NoError(t, NewMetricsService(repo).IncrementCounter(t.Context(), expected.TeamID, name))
+			require.Len(t, repo.writes, 1)
+			expected.PeriodStart = repo.writes[0].PeriodStart
+			require.Equal(t, time.UTC, expected.PeriodStart.Location())
+			require.False(t, expected.PeriodStart.Before(before))
+			require.Equal(t, expected, repo.writes[0])
+		})
+	}
+	repo := &metricsReader{err: errors.New("write failure")}
+	svc := NewMetricsService(repo)
+	require.NoError(t, svc.IncrementCounter(t.Context(), uuid.New(), "queued"))
+	require.Empty(t, repo.writes)
+	require.ErrorIs(t, svc.IncrementCounter(t.Context(), uuid.New(), model.EventSent), repo.err)
+	require.Len(t, repo.writes, 1)
+}
+
+func TestMetricsDayUsesCalendarRange(t *testing.T) {
+	start := time.Date(2024, 2, 29, 0, 0, 0, 0, time.UTC)
+	team := uuid.New()
+	repo := &metricsReader{series: []model.EmailMetrics{
+		{PeriodStart: start, Failed: 2}, {PeriodStart: start.Add(23 * time.Hour), Failed: 3},
+	}}
+	got, err := NewMetricsService(repo).Day(t.Context(), team, start.Add(23*time.Hour).In(time.FixedZone("east", 5*3600)))
+	require.NoError(t, err)
+	require.Equal(t, team, repo.team)
+	require.Equal(t, "hourly", repo.kind)
+	require.Equal(t, start, repo.from)
+	require.Equal(t, time.Date(2024, 3, 1, 0, 0, 0, 0, time.UTC), repo.to)
+	require.Equal(t, "day", got.Period)
+	require.Equal(t, repo.from, got.From)
+	require.Equal(t, repo.to, got.To)
+	require.Equal(t, "23:00", got.Data[1].Date)
+	require.EqualValues(t, 5, got.Totals.Failed)
+	require.Equal(t, 1, repo.lists)
+	require.Zero(t, repo.aggregates)
 }

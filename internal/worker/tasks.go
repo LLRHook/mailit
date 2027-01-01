@@ -2,6 +2,7 @@ package worker
 
 import (
 	"encoding/json"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hibiken/asynq"
@@ -9,16 +10,16 @@ import (
 
 // Task type constants for all background jobs.
 const (
-	TaskEmailSend      = "email:send"
-	TaskEmailBatchSend = "email:send_batch"
-	TaskBroadcastSend  = "broadcast:send"
-	TaskDomainVerify   = "domain:verify"
-	TaskWebhookDeliver = "webhook:deliver"
-	TaskBounceProcess  = "bounce:process"
-	TaskInboundProcess = "inbound:process"
-	TaskCleanupExpired    = "cleanup:expired"
-	TaskMetricsAggregate  = "metrics:aggregate"
-	TaskContactImport     = "contact:import"
+	TaskEmailSend        = "email:send"
+	TaskEmailBatchSend   = "email:send_batch"
+	TaskBroadcastSend    = "broadcast:send"
+	TaskDomainVerify     = "domain:verify"
+	TaskWebhookDeliver   = "webhook:deliver"
+	TaskBounceProcess    = "bounce:process"
+	TaskInboundProcess   = "inbound:process"
+	TaskCleanupExpired   = "cleanup:expired"
+	TaskMetricsAggregate = "metrics:aggregate"
+	TaskContactImport    = "contact:import"
 )
 
 // Queue names and their intended priority levels.
@@ -158,7 +159,15 @@ func NewCleanupExpiredTask() (*asynq.Task, error) {
 	return asynq.NewTask(TaskCleanupExpired, nil, asynq.Queue(QueueLow), asynq.MaxRetry(1)), nil
 }
 
-// NewMetricsAggregateTask creates an asynq task for aggregating email metrics.
+type metricsAggregatePayload struct {
+	HourStart time.Time `json:"hour_start"`
+}
+
+// NewMetricsAggregateTask targets the last complete UTC hour at enqueue time.
 func NewMetricsAggregateTask() (*asynq.Task, error) {
-	return asynq.NewTask(TaskMetricsAggregate, nil, asynq.Queue(QueueLow), asynq.MaxRetry(1)), nil
+	payload, err := json.Marshal(metricsAggregatePayload{HourStart: previousHour(time.Now())})
+	if err != nil {
+		return nil, err
+	}
+	return asynq.NewTask(TaskMetricsAggregate, payload, asynq.Queue(QueueLow), asynq.MaxRetry(1)), nil
 }

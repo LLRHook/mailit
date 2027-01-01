@@ -2,6 +2,7 @@ package mock
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/mock"
@@ -450,6 +451,13 @@ func (m *MockLogService) List(ctx context.Context, teamID uuid.UUID, level strin
 
 type MockMetricsService struct{ mock.Mock }
 
+func (m *MockMetricsService) Day(ctx context.Context, teamID uuid.UUID, day time.Time) (*dto.MetricsResponse, error) {
+	args := m.Called(ctx, teamID, day)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*dto.MetricsResponse), args.Error(1)
+}
 func (m *MockMetricsService) Get(ctx context.Context, teamID uuid.UUID, period string) (*dto.MetricsResponse, error) {
 	args := m.Called(ctx, teamID, period)
 	if args.Get(0) == nil {

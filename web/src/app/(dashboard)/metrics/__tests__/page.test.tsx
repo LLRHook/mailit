@@ -127,3 +127,81 @@ describe('MetricsPage', () => {
     expect(screen.getByText('Bounce Rate')).toBeInTheDocument()
   })
 })
+
+
+describe('Metric hours', () => {
+  const counts = { sent: 20, delivered: 15, bounced: 1, failed: 3, opened: 6, clicked: 4, complained: 0 }
+  const date = '2024-02-29'
+  const daily = { ...counts, date: 'Feb 29', period_start: date + 'T00:00:00Z' }
+  const from = daily.period_start
+  const to = '2024-03-01T00:00:00Z'
+  const hours = {
+    data: {
+      period: 'day', from, to,
+      data: [
+        { ...counts, failed: 2, sent: 12, period_start: date + 'T23:00:00Z' },
+        { ...counts, failed: 2, sent: 8, period_start: date + 'T03:00:00Z' }
+      ],
+    }
+  }
+
+  async function openTable() {
+    vi.mocked(api.get).mockClear().mockResolvedValueOnce({
+      data: { data: [daily], totals: { ...counts, delivery_rate: 75, open_rate: 30, bounce_rate: 5 } },
+    })
+    renderWithProviders(<MetricsPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'Table' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Failures' }))
+    return screen.getByRole('button', { name: 'View hours for 2024-02-29 UTC' })
+  }
+
+  it('reads the selected date on demand, counts recorded rows and switches measures locally', async () => {
+    const trigger = await openTable()
+    expect(api.get).toHaveBeenCalledTimes(1)
+    vi.mocked(api.get).mockResolvedValueOnce(hours)
+    fireEvent.click(trigger)
+    const modal = within(await screen.findByRole('dialog'))
+    expect(await modal.findByText(/Failures peaked at 2 · 03:00 UTC \(first of 2 ties\)/)).toBeVisible()
+    expect(modal.getByText(/2 of 24 hours recorded · 4 total/)).toBeVisible()
+    expect(modal.getByText(/daily row shows 3/)).toBeVisible()
+    expect(modal.getAllByRole('rowheader').map(el => el.textContent)).toEqual(['03:00', '23:00'])
+    const choice = modal.getByLabelText('Hourly metric')
+    fireEvent.change(choice, { target: { value: 'sent' } })
+    expect(modal.getByText('Sent peaked at 12 · 23:00 UTC')).toBeVisible()
+    expect(modal.queryByText(/daily row shows/)).toBeNull()
+    fireEvent.change(choice, { target: { value: 'complained' } })
+    expect(modal.getByText('Complaints · 0 in recorded hours')).toBeVisible()
+    expect(api.get).toHaveBeenCalledTimes(2)
+    expect(api.get).toHaveBeenLastCalledWith('/metrics?day=2024-02-29', expect.objectContaining({ signal: expect.anything() }))
+    vi.mocked(api.get).mockRejectedValueOnce(new Error('offline'))
+    fireEvent.click(modal.getByRole('button', { name: 'Refresh hours' }))
+    expect(await modal.findByRole('alert')).toHaveTextContent(/last available values/)
+    expect(modal.getAllByRole('rowheader')).toHaveLength(2)
+  })
+
+  it('allows retry and keeps a missing day distinct from a quiet hour', async () => {
+    const trigger = await openTable()
+    vi.mocked(api.get).mockRejectedValueOnce(new Error('unavailable'))
+      .mockResolvedValueOnce({ data: { ...hours.data, data: [] } })
+    fireEvent.click(trigger)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load hourly metrics.')
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByText(/No hourly records/)).toBeVisible()
+    expect(within(screen.getByRole('dialog')).queryByRole('table')).toBeNull()
+  })
+
+  it.each([
+    ['unrecognized day on an old server', { ...hours.data, period: '7d' }],
+    ['different date', { ...hours.data, from: to }],
+    ['next midnight', { ...hours.data, data: [{ ...counts, period_start: to }] }],
+    ['duplicate hour', { ...hours.data, data: [daily, daily] }],
+    ['invalid count', { ...hours.data, data: [{ ...daily, failed: -1 }] }],
+    ['ambiguous start', { ...hours.data, data: [counts] }],
+  ])('rejects %s', async (_, data) => {
+    const trigger = await openTable()
+    vi.mocked(api.get).mockResolvedValueOnce({ data })
+    fireEvent.click(trigger)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load hourly metrics.')
+    expect(within(screen.getByRole('dialog')).queryByRole('table')).toBeNull()
+  })
+})
